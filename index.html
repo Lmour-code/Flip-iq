@@ -1173,7 +1173,7 @@ async function apInfo(force){if(!force&&APG&&Date.now()-APG.t<60000)return APG;c
  const lj=await a.json().catch(()=>({})),mj=await b.json().catch(()=>({}));if(!a.ok)throw new Error((lj.error&&lj.error.message)||'Apify HTTP '+a.status);
  const d=lj.data||{},pl=(mj.data&&mj.data.plan)||{};APG={t:Date.now(),used:num(d.current&&d.current.monthlyUsageUsd,null),max:num(d.limits&&d.limits.maxMonthlyUsageUsd,null),plan:String(pl.id||pl.name||pl.description||''),led0:monthUsd()};return APG}
 async function apGate(est){const s=S.settings;if(!getAKey())throw gerr('Add your Apify token first.');
- if(s.apifyFreeOk!=='on')throw gerr('Blocked: tick the confirmation in setup that your Apify account is on the Free plan with no card.');
+ if(s.apifyFreeOk!=='on')throw gerr('Blocked until you confirm the free plan: Settings, then Connections & search setup, then set the Apify free-plan confirmation to Yes. Nothing was searched and nothing was charged.');
  let g;try{g=await apInfo()}catch(e){throw gerr('Blocked: could not check your Apify allowance ('+e.message+'). Nothing was run.')}
  if(DG&&DG.used0==null&&g.used!=null)DG.used0=g.used;
  if(g.used==null||g.max==null)throw gerr('Blocked: Apify did not report usage and limit, so FlipIQ cannot prove free credit remains. Nothing was run.');
@@ -1660,6 +1660,7 @@ function vHome(){
  +(HM.busy?'<div class="note" style="margin-top:10px">⏳ '+esc(HM.busy)+'</div>':'')
  +(HM.err?'<div class="warn err" style="margin-top:10px">'+esc(HM.err)+(/key|token/i.test(HM.err)?' <a data-act="toSettings" style="cursor:pointer;text-decoration:underline">Open Settings</a>':'')+'</div>':'')
  +(HM.need?'<div class="warn" style="margin-top:10px"><b>Not sure of the exact model.</b> '+esc(HM.need)+(HM.ident&&HM.ident.product?'<div class="note">Best guess: '+esc([HM.ident.brand,HM.ident.product,HM.ident.model].filter(Boolean).join(' '))+' ('+num(HM.ident.confidence)+'% sure). Type the exact model in the box above, then press SEARCH to confirm.</div>':'')+'</div>':'')
+ +(ready&&getAKey()&&S.settings.apifyFreeOk!=='on'&&!HM.busy?'<div class="warn" style="margin-top:10px"><b>One step left before searching works.</b> Confirm your Apify account is on the Free plan with no card. <a data-act="toSettings" style="cursor:pointer;text-decoration:underline">Open Settings</a> and set the free-plan confirmation to Yes.</div>':'')
  +(!ready&&!HM.busy?'<div class="note" style="margin-top:10px">First time? <a data-act="toSettings" style="cursor:pointer;text-decoration:underline">Add your free keys in Settings</a> (one-off).</div>':'')
  +'<details style="margin-top:10px"><summary class="note" style="cursor:pointer">More options</summary><div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><label class="btn s">Upload photos<input id="hmgal" type="file" accept="image/*" multiple style="display:none"></label><button class="btn s" data-act="scoutOpen">Scout: look for stock across markets</button></div><div class="row" style="gap:8px;margin-top:8px"><input data-hm="price" inputmode="decimal" value="'+esc(HM.price)+'" placeholder="Price you would pay (A$), optional"></div><div class="note" style="margin-top:6px">Up to ~US$'+planUsd().toFixed(2)+' of free Apify credit per new search (repeats free for 24 h) · month US$'+monthUsd().toFixed(2)+' of the US$5 free credit (estimate)</div></details></div>';
  if(HM.done){
