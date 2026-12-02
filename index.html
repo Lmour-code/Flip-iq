@@ -33,6 +33,7 @@ main{max-width:1180px;margin:0 auto;padding:16px}
 .card{background:var(--glass);border:1px solid var(--line);border-radius:var(--r);padding:16px;backdrop-filter:blur(10px);box-shadow:0 8px 30px rgba(0,0,0,.25);animation:rise .35s ease both}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.card{animation:none}}
+.sitegrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.sitebtn{display:block;padding:12px;border-radius:12px;background:var(--glass);border:1px solid var(--line);color:var(--tx);text-decoration:none}.sitebtn b{display:block;font-size:14px}.sitebtn span{display:block;font-size:11px;color:var(--mu);margin-top:2px}.sitebtn.man{border-color:rgba(247,200,90,.45)}.sitebtn.vis{border-color:var(--green)}.sitebtn.vis b::before{content:"✓ ";color:var(--green)}
 /* phone: scale the whole interface up (one number to change) */
 @media(max-width:600px){body{zoom:1.2}}
 .grid{display:grid;gap:14px}.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
@@ -1491,14 +1492,17 @@ function piHTML(){const r=SRCREG.find(x=>x.id===PI.src)||SRCREG[0];
 const SITES_OTHER=['vinted','gumtree','facebook','lloyds','abbeys','leonardjoel','catawiki','invaluable'];
 function siteUrl(r){const f=scQuery();return r.link(encodeURIComponent(f),f.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''))}
 function siteCopy(){try{navigator.clipboard&&navigator.clipboard.writeText(scQuery())}catch(e){}}
-function siteOpen(id){if(!scQuery()){toast('Type what to find first');return}const r=SRCREG.find(x=>x.id===id);if(!r)return;siteCopy();const w=window.open(siteUrl(r),'_blank');if(w){try{w.opener=null}catch(e){}SC.openMsg=''}else SC.openMsg='Your browser blocked the new tab. Allow pop-ups for this site and tap again.';render()}
-function sitesOpenAll(){if(!scQuery()){toast('Type what to find first');return}siteCopy();let ok=0;SITES_OTHER.forEach(id=>{const r=SRCREG.find(x=>x.id===id),w=r?window.open(siteUrl(r),'_blank'):null;if(w){ok++;try{w.opener=null}catch(e){}}});
- SC.openMsg=ok===SITES_OTHER.length?'Opened '+ok+' sites in new tabs. Your search text is copied: paste it into Lloyds, Abbeys and Leonard Joel, which open on their home page.':'Your browser opened '+ok+' of '+SITES_OTHER.length+' tabs and blocked the rest. Allow pop-ups for this site, or tap the sites one at a time below.';render()}
-function searchAllPlatforms(){if(!scQuery()){toast('Type what to find first');return}sitesOpenAll();runScout()}
-function sitesHTML(){return'<div class="row" style="margin-top:8px"><button class="btn g grow" data-act="searchAll"'+(SC.busy?' disabled':'')+'>SEARCH ALL PLATFORMS</button></div><div class="note" style="margin-top:4px">One tap: Scouts eBay and Grays with free Apify credit, and opens the other 8 sites in new tabs with your search. Opened sites are for browsing; paste anything you like into the box below to judge it.</div>'
- +'<div class="note" style="margin-top:10px">Or open one site</div><div class="chips" style="margin-top:4px">'+SRCREG.map(r=>'<span class="chip" data-act="siteOpen" data-arg="'+r.id+'">'+esc(r.name)+'</span>').join('')+'</div>'
- +'<div class="row" style="margin-top:6px"><button class="btn s" data-act="sitesAll">Open the 8 other sites only (no Scout)</button></div>'
- +(SC.openMsg?'<div class="note" style="margin-top:6px">'+esc(SC.openMsg)+'</div>':'')}
+/* Site buttons are ordinary links: one tap opens one site, so no pop-up permission is ever needed. */
+function siteGo(id,el,ev){const r=SRCREG.find(x=>x.id===id);if(!r||!el)return;
+ if(!scQuery()){if(ev)ev.preventDefault();toast('Type what to find first');return}
+ el.href=siteUrl(r);siteCopy();SC.visited=SC.visited||{};SC.visited[id]=1;el.classList.add('vis')}
+function searchAllPlatforms(){if(!scQuery()){toast('Type what to find first');return}SC.visited={};SC.pad=true;runScout()}
+function sitesHTML(){const q=scQuery(),v=SC.visited||{};
+ const btn=r=>'<a class="sitebtn'+(v[r.id]?' vis':'')+(SITES_OTHER.includes(r.id)?' man':'')+'" data-act="siteGo" data-arg="'+r.id+'" href="'+esc(q?siteUrl(r):'#')+'" target="_blank" rel="noopener noreferrer"><b>'+esc(r.name)+'</b><span>'+(r.auto?'Scout also searches this':(['lloyds','abbeys','leonardjoel'].includes(r.id)?'Opens home page: paste your search':'Opens your search'))+'</span></a>';
+ return'<div class="row" style="margin-top:8px"><button class="btn g grow" data-act="searchAll"'+(SC.busy?' disabled':'')+'>SEARCH ALL PLATFORMS</button></div>'
+ +'<div class="note" style="margin-top:4px">'+(SC.pad?'⬇ Scout is running for eBay and Grays. Now tap each site below to open your search there. Sites you have opened get a tick.':'One tap: Scouts eBay and Grays with free Apify credit, then shows a button for every other site.')+'</div>'
+ +'<div class="sitegrid">'+SRCREG.map(btn).join('')+'</div>'
+ +'<div class="note" style="margin-top:6px">Each button opens that site in a new tab with your search already typed in, and your search text is copied so you can paste it. Paste anything you like into the box below to judge it.</div>'}
 function registerHTML(){const q=encodeURIComponent((SC.focus||'').trim()),d=(SC.focus||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
  return'<details class="card" style="margin-top:12px"><summary><b>Source register</b> <span class="note">what FlipIQ does with each platform</span></summary><table style="margin-top:8px"><tr class="note"><td>Platform</td><td>Auto</td><td>Link</td><td>Paste</td><td>Tested / access / cost</td></tr>'
  +SRCREG.map(r=>'<tr><td style="vertical-align:top"><a href="'+esc(r.link(q,d))+'" target="_blank" rel="noopener noreferrer">'+esc(r.name)+'</a></td><td>'+(r.auto?'✅':'—')+'</td><td>✅</td><td>'+(r.paste?'✅':'—')+'</td><td class="note">'+esc(r.tested)+' '+esc(r.note)+(r.actors?'<br><i>Apify research:</i> '+esc(r.actors):'')+'</td></tr>').join('')+'</table><div class="note" style="margin-top:6px">"Auto" means FlipIQ searches it for you with free Apify credit. Nothing marked "not integrated" has been run on live Apify; an actor goes in only after a successful test. No paid actors, proxies or login cookies are used.</div></details>'}
@@ -1671,7 +1675,7 @@ const ACT={
  scMk(m){if(m!=='au')SC.mk[m]=!SC.mk[m];render()},
  scSort(x){SC.sort=x;scOrder(SC.items);render()},
  scShowPass(){SC.showPass=!SC.showPass;render()},
- scout(){runScout()},searchAll(){searchAllPlatforms()},siteOpen(x){siteOpen(x)},sitesAll(){sitesOpenAll()},freeTests(){freeTests()},ctGo(a){ctGo(a)},scGrays(){scGrays()},scCheck(i){scCheck(i)},
+ scout(){runScout()},searchAll(){searchAllPlatforms()},siteGo(x,el,ev){siteGo(x,el,ev)},freeTests(){freeTests()},ctGo(a){ctGo(a)},scGrays(){scGrays()},scCheck(i){scCheck(i)},
  scOpen(i){const x=SC.items[+i];if(!x)return;HM.mode='product';HM.q=x.name;HM.photos=[];HM.askN=null;runSearch(Object.assign({},x.seed,{url:x.url,marketplace:x.mkt}))},
 
  rmPhoto(i){HM.photos.splice(+i,1);render()},
@@ -1733,7 +1737,7 @@ const ACT={
 };
 const LIVE={offer(t){const it=curItem(),v=num(t.value);$('#offres').innerHTML=offerHTML(it,v)}};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='hmq'||e.target.dataset.hm==='price')){e.preventDefault();runSearch()}});
-document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const f=ACT[t.dataset.act];if(f){e.stopPropagation();f(t.dataset.arg,t)}});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const f=ACT[t.dataset.act];if(f){e.stopPropagation();f(t.dataset.arg,t,e)}});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.ev!==undefined){const f=t.dataset.ev;EV[f]=t.type==='checkbox'?t.checked:t.value;if(f==='catId'){const c=getCat(S,t.value);EV.platformId=c.id==='book'?'abebooks':EV.platformId;render()}else if(f==='compCond')refreshComps();else refreshEval()}
  else if(t.dataset.hm!==undefined){HM[t.dataset.hm]=t.value;if(t.dataset.hm==='price'&&HM.done){EV.price=t.value;refreshEval()}}
