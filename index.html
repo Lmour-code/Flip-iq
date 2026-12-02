@@ -546,15 +546,40 @@ const APF={price:['soldPrice','sold_price','finalPrice','final_price','salePrice
 const pick=(o,keys)=>{for(const k of keys){if(o&&o[k]!=null&&o[k]!=='')return o[k]}return null};
 function siteCur(site,url){const t=String(site||'')+' '+String(url||'');if(/\.com\.au|\bau\b/i.test(t))return'AUD';if(/\.co\.uk|\buk\b/i.test(t))return'GBP';if(/ebay\.com(?!\.)|\bus\b/i.test(t))return'USD';if(/\.ca\b/i.test(t))return'CAD';if(/\.(de|fr|it|es|nl|ie)\b/i.test(t))return'EUR';return''}
 function priceOf(v,def){if(v==null)return null;if(typeof v==='number')return{price:v,cur:def};if(typeof v==='string'){const r=parseComps('Sold '+v,def)[0];if(r)return{price:r.price,cur:r.cur};const n=parseFloat(v.replace(/[^0-9.]/g,''));return n>0?{price:n,cur:def}:null}if(typeof v==='object'){const n=parseFloat(String(pick(v,['value','amount','price','raw'])).replace(/[^0-9.]/g,''));if(!(n>0))return null;const c=String(pick(v,['currency','currencyCode','code'])||'').toUpperCase();return{price:n,cur:CURS.includes(c)?c:def}}return null}
+
+/* ---------- accessory / wrong-item filter (v3.0.3) ---------- */
+const ACC_ELEC=['ccd','gbasp','gbacart','ipod','retro','calc','ctrl','film','tape','watch','tools','other'];
+const ACC_OFF=['lens','appparts'];
+const ACC_UNI=['case','cases','cover','covers','strap','straps','band','bands','wristband','bracelet','buckle','protector','protectors','tempered','charger','charging','cable','dock','holder','stand','mount','bag','pouch','sleeve','skin','sticker','decal','adapter','bezel','lanyard','keyring','keychain'];
+const ACC_CAT={watch:['glass','lug','pin','pins','tool','crystal','clasp','links'],ccd:['lens cap','tripod'],ipod:['headphones','earphones','earbuds'],retro:['controller only','cable only'],ctrl:['thumbstick','thumbsticks','grip','grips','shell','faceplate'],film:['lens cap','flash only','strap only']};
+const ACC_ALWAYS=/\b(compatible|compatible with|fits|suits|replacement|for parts? only|box only|empty box|manual only|instructions only|packaging only)\b/i;
+const ACC_BUNDLE=/\b(with|incl\.?|including|includes|plus|bundle|\+|comes with|inc)\b/i;
+const ACC_STOP=new Set(['the','and','for','with','new','used','genuine','original','australia','aus']);
+function accCtx(q,catId){const qt=String(q||'').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean),qs=new Set(qt);
+ const off=ACC_OFF.includes(catId)||qt.some(w=>ACC_UNI.includes(w)),elec=!catId||ACC_ELEC.includes(catId);
+ const words=off?[]:[].concat(elec?ACC_UNI:[],ACC_CAT[catId]||[]).filter(w=>!w.split(' ').some(x=>qs.has(x)));
+ const model=qt.filter(w=>!ACC_STOP.has(w)&&(/\d/.test(w)||w.length>=3));
+ const forRe=qt.filter(w=>w.length>=3&&!ACC_STOP.has(w)).length&&!off?new RegExp('\\bfor (the )?('+qt.filter(w=>w.length>=3&&!ACC_STOP.has(w)).map(w=>w.replace(/[^a-z0-9]/g,'')).join('|')+')\\b','i'):null;
+ const qAcc=qt.some(w=>ACC_UNI.includes(w));
+ return{qt,model,off,words,forRe:qAcc?null:forRe,wre:words.length?new RegExp('\\b('+words.map(w=>w.replace(/[^a-z0-9 ]/g,'')).join('|')+')\\b','i'):null,always:!off&&!qAcc&&!qs.has('compatible')&&!qs.has('replacement')}}
+function accReason(title,ctx){const t=String(title||'').toLowerCase();
+ if(ctx.model.length>=1){const toks=t.split(/[^a-z0-9]+/).filter(Boolean),ts=new Set(toks),flat=t.replace(/[^a-z0-9]/g,'');
+  const ok=ctx.model.every((w,i)=>{if(ts.has(w))return true;const prev=ctx.model[i-1];return !!(prev&&flat.includes(prev+w))||(w.length>=4&&flat.includes(w))});
+  if(!ok)return'model'}
+ if(ctx.off)return'';
+ if(ctx.always&&(ACC_ALWAYS.test(t)||(ctx.forRe&&ctx.forRe.test(t))))return'acc';
+ if(ctx.wre&&ctx.wre.test(t))return ACC_BUNDLE.test(t)?'bundle':'acc';
+ return''}
 function parseApify(text,def='AUD',opt={}){
  let data;try{data=typeof text==='string'?JSON.parse(text):text}catch(e){return{rows:[],err:'Not valid JSON. Export the dataset as JSON from Apify and paste the whole file.'}}
  if(data&&!Array.isArray(data)){data=data.items||data.data||data.results||data.listings||data.sold||Object.values(data).find(Array.isArray)||[]}
  if(!Array.isArray(data)||!data.length)return{rows:[],err:'No items found in that JSON.'};
  const must=String(opt.must||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean),skip=String(opt.skip||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
- const rows=[],seen=new Set();let skipped=0,noprice=0;
+ const rows=[],seen=new Set();let skipped=0,noprice=0;const excl={acc:0,model:0,bundle:0,price:0},actx=opt.acc?accCtx(opt.acc.q,opt.acc.catId):null;
  data.forEach(o=>{if(!o||typeof o!=='object')return;
   const title=String(pick(o,APF.title)||'').slice(0,140),url=String(pick(o,APF.url)||''),tl=title.toLowerCase();
   if(must.length&&!(opt.mustAll?must.every(w=>tl.includes(w)):must.some(w=>tl.includes(w)))){skipped++;return}if(skip.length&&skip.some(w=>tl.includes(w))){skipped++;return}
+  let bundle=false;if(actx){const rs=accReason(title,actx);if(rs==='model'||rs==='acc'){excl[rs]++;return}if(rs==='bundle'){if(opt.force==='ASKING')bundle=true;else{excl.bundle++;return}}}
   const cur0=String(pick(o,APF.cur)||'').toUpperCase(),site=pick(o,APF.site),dc=CURS.includes(cur0)?cur0:(siteCur(site,url)||def);
   const pr=priceOf(pick(o,APF.price),dc);if(!pr){noprice++;return}
   const cur=CURS.includes(pr.cur)?pr.cur:dc;
@@ -563,8 +588,9 @@ function parseApify(text,def='AUD',opt={}){
   const key=(url||title)+'|'+pr.price+'|'+date;if(seen.has(key))return;seen.add(key);
   const cond=condOf(title+' '+String(pick(o,APF.cond)||''));
   const host=(url.match(/ebay\.([a-z.]+)/i)||[])[1]||String(site||''),platform=/com\.au/i.test(host)?'ebay_au':'ebay_intl';
-  const seller=String(pick(o,APF.seller)||'').slice(0,40);const shipV=num(o.shippingCost!=null?o.shippingCost:o.shipping),loc=String(o.location||o.itemLocation||'').slice(0,40);rows.push({price:pr.price,cur,date,type:isSold?'SOLD':'ASKING',url,title,cond,platform,seller,src:'apify',on:true,ship:shipV>0?shipV:0,shipKnown:(o.shippingCost!=null&&o.shippingCost!=='')||(o.shipping!=null&&o.shipping!==''),loc})});
- return{rows,skipped,noprice,err:rows.length?'':'Could not find prices in that data. Field names may differ from the usual ones.'};
+  const seller=String(pick(o,APF.seller)||'').slice(0,40);const shipV=num(o.shippingCost!=null?o.shippingCost:o.shipping),loc=String(o.location||o.itemLocation||'').slice(0,40);rows.push({price:pr.price,cur,date,type:isSold?'SOLD':'ASKING',url,title,cond,platform,seller,src:'apify',on:true,bundle,ship:shipV>0?shipV:0,shipKnown:(o.shippingCost!=null&&o.shippingCost!=='')||(o.shipping!=null&&o.shipping!==''),loc})});
+ if(actx&&rows.length>=6){const v=rows.map(r=>r.price).sort((a,b)=>a-b),m=v.length%2?v[(v.length-1)/2]:(v[v.length/2-1]+v[v.length/2])/2;for(let i=rows.length-1;i>=0;i--)if(m>0&&rows[i].price<m*.25){rows.splice(i,1);excl.price++}}
+ return{rows,skipped,noprice,excl,err:rows.length?'':'Could not find prices in that data. Field names may differ from the usual ones.'};
 }
 /* ---------- listing pack ---------- */
 const CLAIMS={
@@ -1174,7 +1200,7 @@ async function apInfo(force){if(!force&&APG&&Date.now()-APG.t<60000)return APG;c
  const d=lj.data||{},pl=(mj.data&&mj.data.plan)||{};APG={t:Date.now(),used:num(d.current&&d.current.monthlyUsageUsd,null),max:num(d.limits&&d.limits.maxMonthlyUsageUsd,null),plan:String(pl.id||pl.name||pl.description||''),led0:monthUsd()};return APG}
 async function apGate(est){const s=S.settings;if(!getAKey())throw gerr('Add your Apify token first.');
  if(s.apifyFreeOk!=='on')throw gerr('Blocked until you confirm the free plan: Settings, then Connections & search setup, then set the Apify free-plan confirmation to Yes. Nothing was searched and nothing was charged.');
- let g;try{g=await apInfo()}catch(e){throw gerr('Blocked: could not check your Apify allowance ('+e.message+'). Nothing was run.')}
+ let g;try{g=await apInfo()}catch(e){if(/not valid|not found|authenticat|unauthori|HTTP 40[13]/i.test(e.message)){APG=null;throw gerr('Blocked: Apify rejected your token (invalid, expired or pasted wrong). Fix: Settings, Connections & search setup, paste a fresh token from console.apify.com (Settings, API & Integrations), then tap Free checks. Nothing was run or charged.')}throw gerr('Blocked: could not check your Apify allowance ('+e.message+'). Nothing was run.')}
  if(DG&&DG.used0==null&&g.used!=null)DG.used0=g.used;
  if(g.used==null||g.max==null)throw gerr('Blocked: Apify did not report usage and limit, so FlipIQ cannot prove free credit remains. Nothing was run.');
  if(g.plan&&!/free/i.test(g.plan))throw gerr('Blocked: your Apify account shows plan "'+g.plan+'", not Free.');
@@ -1261,11 +1287,11 @@ async function runSearch0(seed){
    const [so,ac,gr,...iw]=await Promise.allSettled([soldRows(sq,PLAN.sold,fresh),O.optAct!=='off'?apifyRun('act',sq,PLAN.act,{fresh}):off(),O.optGrays!=='off'?graysScan(sq,must,skip,fresh):off()].concat(intl.map(x=>soldRows(sq,25,fresh,x[0]))));const soldVia=LASTVIA;
    iw.forEach((w,k)=>{if(w.status!=='fulfilled'){notes.push(intl[k][1]+' sold prices unavailable: '+w.reason.message);return}let r=parseApify(w.value,'AUD',{must,mustAll:true,skip,force:'SOLD'});const v=r.rows.map(x=>x.price*fxr(S,x.cur||'AUD')).filter(x=>x>0).sort((a,b)=>a-b);HM.intl.push({label:intl[k][1],n:v.length,med:v.length?(v.length%2?v[(v.length-1)/2]:(v[v.length/2-1]+v[v.length/2])/2):0,cur:(r.rows[0]||{}).cur||''});info.push(intl[k][1]+' sold (Apify): '+v.length+' kept (unverified conversion to A$)')});
    if(gr.status==='fulfilled'){DGK.gr={ret:gr.value.total,kept:gr.value.lots.length};glots=gr.value.lots;info.push('Grays (Apify): '+gr.value.total+' live lots returned, '+gr.value.lots.length+' match'+(gr.value.retry?' (broader search used)':''))}else if(!gr.reason.off){DGK.gr={err:gr.reason.message};notes.push('Grays scan failed: '+gr.reason.message);info.push('Grays: failed')}
-   if(so.status==='fulfilled'){let r=parseApify(so.value,'AUD',{must,mustAll:true,skip,force:'SOLD'});const strictS=r.rows.length;const loose='';
-    r.rows.forEach(x=>comps.push({price:x.price,cur:x.cur,type:'SOLD',date:x.date,cond:x.cond,platform:'ebay_au',url:x.url,seller:x.seller,verified:true,src:'apify'}));haveEbay=r.rows.length>0;DGK.sold={ret:so.value.length,kept:r.rows.length,loose:false,strict:strictS,skipped:soldVia==='skip'};info.push(soldVia==='skip'?'eBay AU sold: not asked again today (both sold sources returned 0 rows earlier; eBay now needs a sign-in for sold prices)':'eBay AU sold ('+(soldVia==='sold2'?'backup actor':'Apify')+'): '+r.rows.length+' kept of '+so.value.length+' returned'+loose)}
+   if(so.status==='fulfilled'){let r=parseApify(so.value,'AUD',{must,mustAll:true,skip,force:'SOLD',acc:{q:sq,catId}});const strictS=r.rows.length;const loose='';
+    r.rows.forEach(x=>comps.push({price:x.price,cur:x.cur,type:'SOLD',date:x.date,cond:x.cond,platform:'ebay_au',url:x.url,seller:x.seller,verified:true,src:'apify'}));haveEbay=r.rows.length>0;DGK.sold={ret:so.value.length,kept:r.rows.length,excl:r.excl,loose:false,strict:strictS,skipped:soldVia==='skip'};const xs=exclTxt(r.excl);info.push(soldVia==='skip'?'eBay AU sold: not asked again today (both sold sources returned 0 rows earlier; eBay now needs a sign-in for sold prices)':'eBay AU sold ('+(soldVia==='sold2'?'backup actor':'Apify')+'): '+r.rows.length+' kept of '+so.value.length+' returned'+xs+loose)}
    else{DGK.sold={err:so.reason.message};notes.push('eBay sold data unavailable (both sold actors failed): '+so.reason.message);info.push('eBay AU sold: unavailable')}
-   if(ac.status==='fulfilled'){let r=parseApify(ac.value,'AUD',{must,mustAll:true,skip,force:'ASKING'});const strictA=r.rows.length;
-    DGK.act={ret:ac.value.length,kept:r.rows.length,strict:strictA,must:!!must};r.rows.forEach(x=>comps.push({price:x.price,cur:x.cur,type:'ASKING',date:'',cond:x.cond,platform:'ebay_au',url:x.url,seller:x.seller,verified:true,src:'apify',title:x.title,ship:x.ship,shipKnown:x.shipKnown,loc:x.loc}));info.push('eBay AU active (Apify): '+r.rows.length+' kept of '+ac.value.length)}
+   if(ac.status==='fulfilled'){let r=parseApify(ac.value,'AUD',{must,mustAll:true,skip,force:'ASKING',acc:{q:sq,catId}});const strictA=r.rows.length;
+    DGK.act={ret:ac.value.length,kept:r.rows.length,excl:r.excl,strict:strictA,must:!!must};r.rows.forEach(x=>comps.push({price:x.price,cur:x.cur,type:'ASKING',date:'',cond:x.cond,platform:'ebay_au',url:x.url,seller:x.seller,verified:true,src:'apify',title:x.title,bundle:x.bundle,ship:x.ship,shipKnown:x.shipKnown,loc:x.loc}));info.push('eBay AU active (Apify): '+r.rows.length+' kept of '+ac.value.length+exclTxt(r.excl))}
    else if(!ac.reason.off){DGK.act={err:ac.reason.message};notes.push('Apify active-listings run failed: '+ac.reason.message);info.push('eBay AU active: failed')}}
   let activeCount='';
   if(!canSearchAI())info.push('AI web research off (free mode): Gumtree, Facebook, Vinted and other auction houses were not checked. Use the free links below.');
@@ -1283,6 +1309,7 @@ async function runSearch0(seed){
  catch(e){HM.busy='';HM.err=e.message;DG.fatal=e.message}
  try{diagBuild(t0)}catch(e){}
  render();scrollTo(0,0);diagRuns(t0)}
+function exclTxt(e){if(!e)return'';const p=[];if(e.acc)p.push(e.acc+' accessories');if(e.model)p.push(e.model+' other models');if(e.bundle)p.push(e.bundle+' bundles');if(e.price)p.push(e.price+' far-too-cheap');return p.length?' · excluded: '+p.join(', '):''}
 function homeDecision(r,inp){const price=num(inp.price);if(r.decision==='BUY')return'BUY';if(r.decision==='PASS')return'PASS';if(price>0&&r.maxPrice>0&&price>r.maxPrice&&price<=r.maxPrice*1.35&&r.basis==='sold')return'NEGOTIATE';return'REVIEW'}
 function matchLots(name){const tk=String(name).toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>2);if(!tk.length)return[];return(S.lots||[]).filter(l=>l.status==='open').map(l=>{const lt=String(l.name).toLowerCase();const hit=tk.filter(x=>lt.includes(x)).length;return{l,hit}}).filter(x=>x.hit>=Math.min(2,tk.length)).map(x=>x.l)}
 const rowT=(l,v,n,cls)=>'<tr><td>'+l+'</td><td style="text-align:right" class="'+(cls||'')+'">'+v+'</td><td class="note">'+(n||'')+'</td></tr>';
@@ -1630,6 +1657,7 @@ function lstRows(){
   const inp=newEV({name:c.title||EV.name,catId:EV.catId,comps:EV.comps.filter(x=>x.url!==c.url),url:c.url,marketplace:'eBay AU',country:'AU',cur:'AUD',price:c.price,domShip:+dom.toFixed(2),outShip:EV.outShip!==''&&EV.outShip!=null?EV.outShip:num(SC.shipAu),repairs:EV.repairs,packaging:EV.packaging,platformId:'ebay_au'});
   let V;try{V=verdictFor(S,inp,{ident:HM.ident})}catch(e){return}
   const vl=V.valueLines||[],res=(vl[0]&&vl[0].v)||0,prof=V.expProfit,caps=[];let vd=VMAP[V.verdict]||'REVIEW';
+  if(vd==='BUY'&&c.bundle){vd='REVIEW';caps.push('This listing is a bundle (watch plus extras), so the price is not a like-for-like match. Check what is included.')}
   if(vd==='BUY'&&!known){vd='REVIEW';caps.push('Postage is not shown on this listing; the profit assumes A$'+dom.toFixed(0)+'. Check it on the listing before buying.')}
   if(vd==='BUY'){try{const V2=verdictFor(S,Object.assign({},inp,{outShip:num(inp.outShip)*2}),{ident:HM.ident});if(V2.verdict!=='BUY'){vd='REVIEW';caps.push('The profit does not hold if sending it costs double the assumed A$'+num(inp.outShip).toFixed(0)+'. Check the real postage for this item.')}}catch(e){}}
   rows.push({c,V,vd,raw:V.verdict,caps,known,listed:listed>0,dom,res,prof,landed:V.landed,max:V.tier==='V'||V.tier==='T'?V.maxSafePrice:0,cmax:V.conditionalMax||0,inp})});
