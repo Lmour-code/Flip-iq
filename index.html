@@ -1488,6 +1488,17 @@ function piHTML(){const r=SRCREG.find(x=>x.id===PI.src)||SRCREG[0];
    +f('ship','Shipping / pickup A$','110px','n')+(it.cur!=='AUD'?f('ins','Insurance A$','100px','n'):'')+f('resale','My AU resale A$ (optional)','130px','n')+'</div>'+f('url','Listing link (optional)')
    +'<div id="pires-'+i+'" style="margin-top:8px">'+piResHTML(it)+'</div></div>'});
  return h+'</div>'}
+const SITES_OTHER=['vinted','gumtree','facebook','lloyds','abbeys','leonardjoel','catawiki','invaluable'];
+function siteUrl(r){const f=scQuery();return r.link(encodeURIComponent(f),f.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''))}
+function siteCopy(){try{navigator.clipboard&&navigator.clipboard.writeText(scQuery())}catch(e){}}
+function siteOpen(id){if(!scQuery()){toast('Type what to find first');return}const r=SRCREG.find(x=>x.id===id);if(!r)return;siteCopy();const w=window.open(siteUrl(r),'_blank');if(w){try{w.opener=null}catch(e){}SC.openMsg=''}else SC.openMsg='Your browser blocked the new tab. Allow pop-ups for this site and tap again.';render()}
+function sitesOpenAll(){if(!scQuery()){toast('Type what to find first');return}siteCopy();let ok=0;SITES_OTHER.forEach(id=>{const r=SRCREG.find(x=>x.id===id),w=r?window.open(siteUrl(r),'_blank'):null;if(w){ok++;try{w.opener=null}catch(e){}}});
+ SC.openMsg=ok===SITES_OTHER.length?'Opened '+ok+' sites in new tabs. Your search text is copied: paste it into Lloyds, Abbeys and Leonard Joel, which open on their home page.':'Your browser opened '+ok+' of '+SITES_OTHER.length+' tabs and blocked the rest. Allow pop-ups for this site, or tap the sites one at a time below.';render()}
+function searchAllPlatforms(){if(!scQuery()){toast('Type what to find first');return}sitesOpenAll();runScout()}
+function sitesHTML(){return'<div class="row" style="margin-top:8px"><button class="btn g grow" data-act="searchAll"'+(SC.busy?' disabled':'')+'>SEARCH ALL PLATFORMS</button></div><div class="note" style="margin-top:4px">One tap: Scouts eBay and Grays with free Apify credit, and opens the other 8 sites in new tabs with your search. Opened sites are for browsing; paste anything you like into the box below to judge it.</div>'
+ +'<div class="note" style="margin-top:10px">Or open one site</div><div class="chips" style="margin-top:4px">'+SRCREG.map(r=>'<span class="chip" data-act="siteOpen" data-arg="'+r.id+'">'+esc(r.name)+'</span>').join('')+'</div>'
+ +'<div class="row" style="margin-top:6px"><button class="btn s" data-act="sitesAll">Open the 8 other sites only (no Scout)</button></div>'
+ +(SC.openMsg?'<div class="note" style="margin-top:6px">'+esc(SC.openMsg)+'</div>':'')}
 function registerHTML(){const q=encodeURIComponent((SC.focus||'').trim()),d=(SC.focus||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
  return'<details class="card" style="margin-top:12px"><summary><b>Source register</b> <span class="note">what FlipIQ does with each platform</span></summary><table style="margin-top:8px"><tr class="note"><td>Platform</td><td>Auto</td><td>Link</td><td>Paste</td><td>Tested / access / cost</td></tr>'
  +SRCREG.map(r=>'<tr><td style="vertical-align:top"><a href="'+esc(r.link(q,d))+'" target="_blank" rel="noopener noreferrer">'+esc(r.name)+'</a></td><td>'+(r.auto?'✅':'—')+'</td><td>✅</td><td>'+(r.paste?'✅':'—')+'</td><td class="note">'+esc(r.tested)+' '+esc(r.note)+(r.actors?'<br><i>Apify research:</i> '+esc(r.actors):'')+'</td></tr>').join('')+'</table><div class="note" style="margin-top:6px">"Auto" means FlipIQ searches it for you with free Apify credit. Nothing marked "not integrated" has been run on live Apify; an actor goes in only after a successful test. No paid actors, proxies or login cookies are used.</div></details>'}
@@ -1508,7 +1519,7 @@ function scoutHTML(){
  +'<details style="margin-top:8px"><summary class="note">Postage assumptions</summary><div class="row" style="gap:8px;margin-top:6px"><label class="note">Australian postage A$<input data-sc="shipAu" type="number" value="'+esc(String(SC.shipAu))+'" style="width:70px"></label><label class="note">Shipping to Australia A$<input data-sc="shipIntl" type="number" value="'+esc(String(SC.shipIntl))+'" style="width:70px"></label></div><div class="note">Estimates, not measured. Australian postage is used when a listing shows none, and as your own outbound postage when you resell. International uses the larger of the listed postage and the shipping figure. eBay fees assume a Pro seller (13.4% + A$0.30); private sellers under A$25,000 a year pay none.</div></details>'
  +'<div class="row" style="margin-top:12px"><button class="btn p grow" data-act="scout"'+(SC.busy?' disabled':'')+'>SCOUT</button></div>'
  +(SC.busy?'<div class="note" style="margin-top:10px">⏳ '+esc(SC.busy)+'</div>':'')+(SC.err?'<div class="warn err" style="margin-top:10px">'+esc(SC.err)+'</div>':'');
- return h+piHTML()+registerHTML()}
+ return h+sitesHTML()+piHTML()+registerHTML()}
 function scoutResultsHTML(){
  if(!SC.ran)return'';
  const vis=SC.items.filter(x=>SC.showPass||x.verdict!=='PASS');
@@ -1660,7 +1671,7 @@ const ACT={
  scMk(m){if(m!=='au')SC.mk[m]=!SC.mk[m];render()},
  scSort(x){SC.sort=x;scOrder(SC.items);render()},
  scShowPass(){SC.showPass=!SC.showPass;render()},
- scout(){runScout()},freeTests(){freeTests()},ctGo(a){ctGo(a)},scGrays(){scGrays()},scCheck(i){scCheck(i)},
+ scout(){runScout()},searchAll(){searchAllPlatforms()},siteOpen(x){siteOpen(x)},sitesAll(){sitesOpenAll()},freeTests(){freeTests()},ctGo(a){ctGo(a)},scGrays(){scGrays()},scCheck(i){scCheck(i)},
  scOpen(i){const x=SC.items[+i];if(!x)return;HM.mode='product';HM.q=x.name;HM.photos=[];HM.askN=null;runSearch(Object.assign({},x.seed,{url:x.url,marketplace:x.mkt}))},
 
  rmPhoto(i){HM.photos.splice(+i,1);render()},
